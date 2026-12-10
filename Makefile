@@ -1,33 +1,20 @@
 CC = gcc
-CFLAGS = -Wall -Werror -Wextra
+CFLAGS = -Wall -Wextra
 
 TARGETS = client server
 
-HEADERS = common.h
-
 all: $(TARGETS)
 
-client: client.c $(HEADERS)
-	$(CC) $(CFLAGS) -o $@ client.c
+client: client.c common.h
+	$(CC) $(CFLAGS) client.c -o client
 
-server: server.c $(HEADERS)
-	$(CC) $(CFLAGS) -o $@ server.c
-
-clean:
-	rm -f $(TARGETS) *.o
-
-re: clean all
-
-ipcs_check:
-	ipcs -q
+server: server.c common.h
+	$(CC) $(CFLAGS) server.c -o server
 
 format:
-	clang-format -i *.c
+	clang-format -i client.c server.c common.h
 
-run-client:
-	./client
+clean:
+	rm -f $(TARGETS)
 
-run-server:
-	./server
-
-.PHONY: all clean re ipcs_check format run
+.PHONY: all format clean

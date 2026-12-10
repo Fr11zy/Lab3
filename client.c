@@ -1,90 +1,74 @@
-#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 #include "common.h"
 
-int file_has_define(const char *filename) {
-  FILE *f = fopen(filename, "r");
-  if (!f) {
-    return 0;
-  }
-
-  char line[LINE_SIZE];
-  int found = 0;
-  while (fgets(line, sizeof(line), f)) {
-    if (strstr(line, "define")) {
-      found = 1;
-      break;
-    }
-  }
-  fclose(f);
-  return found;
-}
-
 int main(void) {
   key_t key = ftok("/tmp", 'A');
   if (key == -1) {
-    fprintf(stderr, "ftok failed\n");
+    perror("ftok");
     exit(1);
   }
 
   int qid = msgget(key, IPC_CREAT | 0666);
   if (qid == -1) {
-    fprintf(stderr, "msgget failed\n");
+    perror("msgget");
     exit(1);
   }
 
-  struct msg_buf buf;
+  struct msgbuf buf;
 
-  char cwd[MAX_TEXT];
-  if (!getcwd(cwd, sizeof(cwd))) {
-    fprintf(stderr, "getcwd failed\n");
+  /* Получаем полный путь текущего каталога с помощью утилиты pwd */
+  FILE *fp = popen("pwd", "r");
+  if (!fp) {
+    perror("popen pwd");
     exit(1);
   }
+
+  if (!fgets(buf.mtext, MAX_TEXT, fp)) {
+    fprintf(stderr, "Failed to read pwd output\n");
+    pclose(fp);
+    exit(1);
+  }
+  pclose(fp);
+  buf.mtext[strcspn(buf.mtext, "\r\n")] = '\0';
 
   buf.mtype = 1;
-  strncpy(buf.mtext, cwd, MAX_TEXT - 1);
-  buf.mtext[MAX_TEXT - 1] = '\0';
   if (msgsnd(qid, &buf, strlen(buf.mtext) + 1, 0) == -1) {
-    fprintf(stderr, "msgsnd directory failed\n");
+    perror("msgsnd directory");
     exit(1);
   }
 
-  DIR *d = opendir(".");
-  if (!d) {
-    fprintf(stderr, "opendir failed\n");
+  /* Находим обычные файлы текущего каталога с подстрокой "define" через grep */
+  fp = popen("grep -I -d skip -l \"define\" *", "r");
+  if (!fp) {
+    perror("popen grep");
     exit(1);
   }
 
-  struct dirent *entry;
-  struct stat st;
+  char line[MAX_TEXT];
   int files_sent = 0;
 
-  while ((entry = readdir(d))) {
-    if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
+  while (fgets(line, sizeof(line), fp)) {
+    line[strcspn(line, "\r\n")] = '\0';
+    if (line[0] == '\0') {
       continue;
     }
 
-    if (stat(entry->d_name, &st) == -1) {
-      continue;
-    }
+    buf.mtype = 2;
+    strncpy(buf.mtext, line, MAX_TEXT - 1);
+    buf.mtext[MAX_TEXT - 1] = '\0';
 
-    if (S_ISREG(st.st_mode) && file_has_define(entry->d_name)) {
-      buf.mtype = 2;
-      strncpy(buf.mtext, entry->d_name, MAX_TEXT - 1);
-      buf.mtext[MAX_TEXT - 1] = '\0';
-      if (msgsnd(qid, &buf, strlen(buf.mtext) + 1, 0) == -1) {
-        fprintf(stderr, "msgsnd file failed\n");
-        exit(1);
-      }
-      files_sent++;
+    if (msgsnd(qid, &buf, strlen(buf.mtext) + 1, 0) == -1) {
+      perror("msgsnd file");
+      pclose(fp);
+      exit(1);
     }
+    files_sent++;
   }
-  closedir(d);
+  pclose(fp);
 
   printf("Client: PID=%d, sent directory and %d files to queue id=%d\n",
          getpid(), files_sent, qid);

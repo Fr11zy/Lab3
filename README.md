@@ -1,67 +1,18 @@
-# Lab 3: System V IPC Message Queues (Variant 5)
+# Лабораторная работа №3 — Очереди сообщений System V IPC (Вариант №5)
 
-## Task Description
+## Задание
+* **Клиент:** создать очередь сообщений, передать в неё полное имя текущего каталога и список файлов текущего каталога, в которых встречается подстрока `define`[cite: 5].
+* **Сервер:** выбрать из очереди все сообщения, отсортировать список файлов по времени создания и вывести результат в стандартный поток вывода, определить PID процесса, последним отправившего сообщение в очередь, и максимальную длину очереди в байтах, после чего удалить очередь[cite: 5].
 
-This project implements a client-server application using System V IPC Message Queues in C (Linux OS).
+## Структура проекта
+* `common.h` — общие константы и структура сообщения `msg_buf`[cite: 3].
+* `client.c` — клиент: получает текущий каталог через `pwd`, ищет файлы с подстрокой `define` через `grep` и отправляет данные в очередь сообщений.
+* `server.c` — сервер: считывает сообщения из очереди, определяет время создания файлов через `stat`, сортирует список с помощью `qsort`, выводит статистику очереди через `msgctl(..., IPC_STAT, ...)` и удаляет её через `IPC_RMID`.
+* `Makefile` — сценарий сборки проекта.
 
-### Variant 5 Requirements:
-- **Client (`client.c`):**
-  1. Creates a message queue.
-  2. Sends the full pathname of the current working directory to the queue.
-  3. Scans the current directory for files containing the substring `"define"` and sends their filenames to the message queue.
+## Сборка и запуск
 
-- **Server (`server.c`):**
-  1. Retrieves all messages from the message queue.
-  2. Sorts the list of files received from the queue by their creation time (`statx`).
-  3. Writes the current directory path and the sorted file list to standard output.
-  4. Determines and displays the Process ID (PID) of the process that last sent a message to the queue (`msg_lspid`) and the maximum queue size in bytes (`msg_qbytes`).
-  5. Removes/deletes the message queue (`IPC_RMID`).
-
----
-
-## Project Structure
-
-- `client.c`: Client program implementation.
-- `server.c`: Server program implementation.
-- `common.h`: Shared definitions, constants, and message/file structures.
-- `Makefile`: Build and utility automation rules.
-- `task.txt`: University assignment task description.
-
----
-
-## Compilation
-
-To compile both the client and server programs, run:
-
-```bash
-make
-```
-
-To clean build artifacts:
-```bash
-make clean
-```
-
----
-
-## Usage
-
-1. Run the client to populate the message queue with the working directory path and matching files:
+1. Скомпилировать клиент и сервер:
    ```bash
-   ./client
+   make
    ```
-
-2. Run the server to read the message queue, sort files by creation time, display queue statistics, and destroy the queue:
-   ```bash
-   ./server
-   ```
-
----
-
-## Makefile Targets
-
-- `make` or `make all`: Compiles `client` and `server`.
-- `make clean`: Removes compiled binaries and object files.
-- `make re`: Rebuilds the project from scratch.
-- `make ipcs_check`: Checks active System V IPC message queues (`ipcs -q`).
-- `make format`: Formats source files using `clang-format`.
